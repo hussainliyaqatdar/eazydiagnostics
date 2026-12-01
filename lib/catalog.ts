@@ -55,6 +55,16 @@ function scoreLower(n: string, q: string, qWords: string[]): number {
   return 20 + (matched / qWords.length) * 30;
 }
 
+// Is every word of the search somewhere in this item's searchable text? A word of one or two letters must stand on
+// its own ("vitamin d" means vitamin D, not any name with a "d" in it).
+function hasEveryWord(texts: string[], qWords: string[]): boolean {
+  const all = texts.join(" ");
+  const tokens = new Set(all.split(/[^a-z0-9]+/));
+  return qWords.every((w) => (w.length <= 2 ? tokens.has(w) : all.includes(w)));
+}
+
+type Ranked = SearchResult & { full: boolean };
+
 type TestSearchKeys = { name: string; aliases: string[]; lab: string; ids: string[] };
 
 export type CatalogData = { tests: TestItem[]; packages: PackageItem[]; lab?: { id: string; name: string } | null };
@@ -133,11 +143,22 @@ export class Catalog {
     return sortWithPriority(Array.from(new Set(this.standardPackages.map((p) => p.category))));
   }
 
+  // What the visitor sees for a search: the best `limit` matches, listed from the lowest patient price to the highest.
+  // Relevance decides WHICH items are in the list; price decides their order (equal prices keep the more relevant first).
+  // Items that match only some of the words are left out, so a cheap unrelated item can't head the list; they are
+  // shown only when nothing matches every word.
   search(query: string, limit = 20): SearchResult[] {
+    const ranked = this.rank(query);
+    const full = ranked.filter((r) => r.full);
+    return (full.length > 0 ? full : ranked).slice(0, limit).sort((a, b) => a.item.price - b.item.price);
+  }
+
+  // Every match, most relevant first.
+  private rank(query: string): Ranked[] {
     const q = query.toLowerCase().trim();
     if (!q) return [];
     const qWords = q.split(/\s+/).filter(Boolean);
-    const results: SearchResult[] = [];
+    const results: Ranked[] = [];
 
     // Abbreviations and lay terms (e.g. "FBS", "HbA1c") that don't literally appear in the catalog's own test names
     // get a top-tier score so they surface first, ahead of loose text matches.
@@ -149,7 +170,7 @@ export class Catalog {
       if (aliasSlugs.has(p.slug)) score = Math.max(score, 95);
       // A clinic's own panel ranks first on an equal match: it is what that clinic's patients came for.
       if (score > 0 && p.custom) score *= 1.05;
-      if (score > 0) results.push({ kind: "package", item: p, score });
+      if (score > 0) results.push({ kind: "package", item: p, score, full: aliasSlugs.has(p.slug) || hasEveryWord([k.name, k.tagline, k.category], qWords) });
     }
     for (const t of this.tests) {
       const keys = this.keys.get(t.slug)!;
@@ -166,19 +187,19 @@ export class Catalog {
       if (keys.ids.includes(q)) score = Math.max(score, 100);
       score *= t.popular ? 1.1 : 1;
       if (aliasSlugs.has(t.slug)) score = Math.max(score, 95);
-      if (score > 0) results.push({ kind: "test", item: t, score });
+      if (score > 0) results.push({ kind: "test", item: t, score, full: aliasSlugs.has(t.slug) || keys.ids.includes(q) || hasEveryWord([keys.name, ...keys.aliases, keys.lab], qWords) });
     }
 
     // On equal scores prefer the shorter name - the plain "Complete Blood Count" should come before
     // "Complete Blood Count with ESR" when both match equally.
     results.sort((a, b) => b.score - a.score || a.item.name.length - b.item.name.length);
-    return results.slice(0, limit);
+    return results;
   }
 
   // Used by the search bar: if there's one clearly best match, we can send the user straight to its product page
   // instead of a results list.
   findConfidentMatch(query: string): SearchResult | null {
-    const results = this.search(query, 5);
+    const results = this.rank(query);
     if (results.length === 0) return null;
     const [best, second] = results;
     if (best.score >= 80 && (!second || best.score - second.score >= 15)) return best;
