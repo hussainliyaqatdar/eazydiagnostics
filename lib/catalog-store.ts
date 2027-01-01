@@ -640,7 +640,7 @@ export async function createTest(input: TestInput): Promise<TestItem> {
   await db.query(
     `INSERT INTO catalog_tests (internal_id, slug, name, lab_name, raw_name, aliases, price, mrp, type, popular, category, sample_type, description, eta, active, sort_order)
      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
-    [internalId, slug, name, clean(input.labName, 160) || name, (clean(input.labName, 160) || name).toUpperCase(), JSON.stringify(readAliases(input.aliases)), price, mrp, type, input.popular === true, category, clean(input.sampleType, 60), longText(input.description, 4000), clean(input.eta, 40), input.active !== false, Number(next)]
+    [internalId, slug, name, clean(input.labName, 160) || name, (clean(input.labName, 160) || name).toUpperCase(), JSON.stringify(readAliases(input.aliases)), price, mrp, type, input.popular === true, category, clean(input.sampleType, 300), longText(input.description, 4000), clean(input.eta, 40), input.active !== false, Number(next)]
   );
   try {
     await upsertMapping(lab, "test", internalId, externalId);
@@ -675,7 +675,7 @@ export async function updateTest(internalId: string, input: TestInput): Promise<
       input.type === undefined ? current.type : input.type === "Specialised" ? "Specialised" : "Routine",
       input.popular === undefined ? current.popular : input.popular === true,
       input.category === undefined ? current.category : clean(input.category, 60) || "Other",
-      input.sampleType === undefined ? current.sampleType : clean(input.sampleType, 60),
+      input.sampleType === undefined ? current.sampleType : clean(input.sampleType, 300),
       input.description === undefined ? current.description : longText(input.description, 4000),
       input.eta === undefined ? current.eta : clean(input.eta, 40),
       input.active === undefined ? current.active !== false : input.active === true,
