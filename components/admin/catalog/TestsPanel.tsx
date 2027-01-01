@@ -212,7 +212,7 @@ function TestForm({ test, categories, lab, onClose, onSaved }: { test: TestItem 
         </label>
         <label className={labelClass}>
           Sample
-          <input value={f.sampleType} onChange={(e) => set("sampleType", e.target.value)} maxLength={60} className={inputClass} />
+          <input value={f.sampleType} onChange={(e) => set("sampleType", e.target.value)} maxLength={300} className={inputClass} />
         </label>
         <label className={labelClass}>
           Report time
